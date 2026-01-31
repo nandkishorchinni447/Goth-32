@@ -1,0 +1,269 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Brain Reactor</title>
+
+<style>
+:root{
+  --bg1:#0f172a;
+  --bg2:#020617;
+  --card:#020617cc;
+  --accent:#3b82f6;
+  --good:#22c55e;
+  --bad:#ef4444;
+}
+
+*{box-sizing:border-box}
+body{
+  margin:0;
+  font-family:system-ui,-apple-system,Segoe UI,Roboto;
+  background:radial-gradient(circle at top,var(--bg1),var(--bg2));
+  color:white;
+  min-height:100vh;
+  display:flex;
+  justify-content:center;
+  align-items:center;
+}
+
+.screen{
+  width:100%;
+  max-width:420px;
+  padding:24px;
+  text-align:center;
+}
+
+.hidden{display:none}
+
+h1{
+  margin:0 0 4px;
+  font-size:28px;
+}
+.sub{
+  opacity:.7;
+  margin-bottom:16px;
+}
+
+.card{
+  background:var(--card);
+  border-radius:16px;
+  padding:24px;
+}
+
+.btn{
+  width:100%;
+  padding:14px;
+  border:none;
+  border-radius:12px;
+  font-size:16px;
+  font-weight:600;
+  background:var(--accent);
+  color:white;
+  margin-top:12px;
+}
+
+.stats{
+  display:flex;
+  justify-content:space-between;
+  margin-bottom:12px;
+  font-size:14px;
+  opacity:.85;
+}
+
+#question{
+  font-size:42px;
+  margin:24px 0;
+  letter-spacing:8px;
+}
+
+.options{
+  display:grid;
+  grid-template-columns:repeat(2,1fr);
+  gap:12px;
+}
+
+.option{
+  padding:16px;
+  font-size:28px;
+  border-radius:14px;
+  background:#020617;
+  border:2px solid #1e293b;
+}
+
+.option.active{
+  border-color:var(--accent);
+  background:#1e3a8a;
+}
+
+.option.correct{
+  border-color:var(--good);
+}
+
+.option.wrong{
+  border-color:var(--bad);
+}
+
+#timer{
+  height:6px;
+  background:#1e293b;
+  border-radius:6px;
+  overflow:hidden;
+  margin-top:16px;
+}
+#bar{
+  height:100%;
+  width:100%;
+  background:var(--accent);
+  transition:width .1s linear;
+}
+
+.confetti{
+  position:fixed;
+  top:-10px;
+  font-size:18px;
+  animation:fall 2.5s linear forwards;
+}
+@keyframes fall{
+  to{transform:translateY(110vh) rotate(360deg)}
+}
+</style>
+</head>
+
+<body>
+
+<!-- HOME -->
+<div class="screen" id="home">
+  <h1>🧠 Brain Reactor</h1>
+  <div class="sub">Train speed • focus • logic</div>
+  <div class="sub">Personal Best: <span id="pb">0</span></div>
+  <button class="btn" onclick="startSolo()">Start Solo</button>
+</div>
+
+<!-- SOLO -->
+<div class="screen hidden" id="solo">
+  <div class="card">
+    <div class="stats">
+      <div>Round: <span id="round">1</span></div>
+      <div>Score: <span id="score">0</span></div>
+    </div>
+
+    <div id="question">⬆️</div>
+
+    <div class="options" id="options"></div>
+
+    <div id="timer"><div id="bar"></div></div>
+  </div>
+</div>
+
+<script>
+/* ---------- STATE ---------- */
+const arrows = ["⬆️","⬇️","⬅️","➡️"];
+let round=1, score=0, correct="", time=3, timerInt;
+let pb = Number(localStorage.getItem("brain_pb")||0);
+document.getElementById("pb").textContent = pb;
+
+/* ---------- SOLO MODE ---------- */
+function startSolo(){
+  round=1; score=0;
+  document.getElementById("home").classList.add("hidden");
+  document.getElementById("solo").classList.remove("hidden");
+  nextRound();
+}
+
+function nextRound(){
+  clearInterval(timerInt);
+  document.getElementById("round").textContent = round;
+  document.getElementById("score").textContent = score;
+  resetOptions();
+
+  const len = round<5 ? 1 : round<10 ? 2 : 3;
+  correct = "";
+  for(let i=0;i<len;i++){
+    correct += arrows[Math.floor(Math.random()*4)];
+  }
+
+  document.getElementById("question").textContent = correct;
+
+  const opts = shuffle([
+    correct,
+    randomSeq(len),
+    randomSeq(len),
+    randomSeq(len)
+  ]);
+
+  const box = document.getElementById("options");
+  box.innerHTML="";
+  opts.forEach(o=>{
+    const b=document.createElement("div");
+    b.className="option";
+    b.textContent=o;
+    b.onclick=()=>select(b,o);
+    box.appendChild(b);
+  });
+
+  startTimer();
+}
+
+function select(el,val){
+  clearInterval(timerInt);
+  document.querySelectorAll(".option").forEach(o=>o.classList.remove("active"));
+  el.classList.add("active");
+
+  if(val===correct){
+    el.classList.add("correct");
+    score += round>=5 ? 2 : 1;
+    round++;
+    setTimeout(nextRound,500);
+  }else{
+    endGame();
+  }
+}
+
+/* ---------- TIMER ---------- */
+function startTimer(){
+  let left=time;
+  const bar=document.getElementById("bar");
+  bar.style.width="100%";
+  timerInt=setInterval(()=>{
+    left-=0.1;
+    bar.style.width=(left/time*100)+"%";
+    if(left<=0){
+      clearInterval(timerInt);
+      endGame();
+    }
+  },100);
+}
+
+/* ---------- END ---------- */
+function endGame(){
+  if(score>pb){
+    localStorage.setItem("brain_pb",score);
+    sprinkle();
+  }
+  location.reload();
+}
+
+/* ---------- UTILS ---------- */
+function randomSeq(l){
+  let s="";
+  for(let i=0;i<l;i++) s+=arrows[Math.floor(Math.random()*4)];
+  return s;
+}
+function shuffle(a){return a.sort(()=>Math.random()-.5)}
+function resetOptions(){
+  document.getElementById("options").innerHTML="";
+}
+function sprinkle(){
+  for(let i=0;i<25;i++){
+    const c=document.createElement("div");
+    c.className="confetti";
+    c.textContent="✨";
+    c.style.left=Math.random()*100+"vw";
+    document.body.appendChild(c);
+    setTimeout(()=>c.remove(),2500);
+  }
+}
+</script>
+</body>
+</html>
